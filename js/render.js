@@ -17,6 +17,7 @@
   .k-supply{stroke:#c43a1c}
   .k-consume{stroke:#1d5fc4;stroke-dasharray:10 6}
   .k-unknown{stroke:#8a9099;stroke-dasharray:2 5}
+  .legend .k-unknown{stroke:#16191d;stroke-dasharray:none}.legend .t-unknown{stroke:#16191d}
   .lbl{font-size:12px;fill:#1f2328;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
   .lbl.unk{fill:#6b7280}
   .sf{fill:#fff;stroke:#16191d;stroke-width:1.3;stroke-linejoin:round}
@@ -35,7 +36,45 @@
   .unkq{fill:#d33;font-weight:700;text-anchor:middle;dominant-baseline:central}
   .txt{font-size:15px;fill:#16191d;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round;dominant-baseline:central}
   .ghost{opacity:.45}
+  .wave.k-consume{stroke-dasharray:18 8}
+  .tick{fill:none;stroke-width:3.2;stroke-linecap:butt}
+  .t-supply{stroke:#c43a1c}.t-consume{stroke:#1d5fc4}.t-unknown{stroke:#8a9099}
   `;
+
+  /**
+   * 配管1本の線。鋼管＝直線、フレキ管＝ゆるい波線、金属フレキ＝ゆるい波線＋太い斜線
+   * （供給・消費の色と、実線・破線はそのまま）
+   */
+  R.pipe = (a, b, kind, mat, extra) => {
+    const cls = `pipe k-${kind}`;
+    const ex = extra || '';
+    if (!mat || mat === 'steel') {
+      return `<line class="${cls}"${ex} x1="${r1(a[0])}" y1="${r1(a[1])}" x2="${r1(b[0])}" y2="${r1(b[1])}"/>`;
+    }
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+    const ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+    const wl = 28, amp = 3.5;
+    const waves = Math.max(1, Math.round(L / wl));
+    const steps = waves * 12;
+    let d = `M${r1(a[0])} ${r1(a[1])}`;
+    for (let k = 1; k <= steps; k++) {
+      const t = k / steps, w = Math.sin(t * waves * Math.PI * 2) * amp;
+      d += `L${r1(a[0] + dx * t + nx * w)} ${r1(a[1] + dy * t + ny * w)}`;
+    }
+    let out = `<path class="${cls} wave"${ex} d="${d}"/>`;
+    if (mat === 'mflex') {
+      // 太い斜線（線に対して60度）を一定の間隔で
+      const c = Math.cos(Math.PI / 3), s = Math.sin(Math.PI / 3), h = 6;
+      const tx = ux * c + nx * s, ty = uy * c + ny * s;
+      let tk = '';
+      for (let k = 0; k < waves; k++) {
+        const t = (k + 0.5) / waves, x = a[0] + dx * t, y = a[1] + dy * t;
+        tk += `M${r1(x - tx * h)} ${r1(y - ty * h)}L${r1(x + tx * h)} ${r1(y + ty * h)}`;
+      }
+      out += `<path class="tick t-${kind}" d="${tk}"/>`;
+    }
+    return out;
+  };
 
   /** 記号1つを描く */
   R.symbol = (doc, g, sym, cls) => {
@@ -106,7 +145,7 @@
     for (const l of doc.lines) {
       const a = GI.lat(l.a[0], l.a[1]), b = GI.lat(l.b[0], l.b[1]);
       const k = kinds.final.get(l.id);
-      out.push(`<line class="pipe k-${k}" data-id="${l.id}" x1="${r1(a[0])}" y1="${r1(a[1])}" x2="${r1(b[0])}" y2="${r1(b[1])}"/>`);
+      out.push(R.pipe(a, b, k, l.mat, ` data-id="${l.id}"`));
       grow([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]);
       items.lines.push({ id: l.id, a, b });
     }
@@ -144,13 +183,10 @@
     let sym;
     if (def.place === 'line') {
       const id = add([-1, 0], [1, 0]);
-      sym = { id: 99, type, at: { k: 'line', id, t: type === 'gascock' ? 1 : 0.5 }, rot: 0 };
-    } else if (def.place === 'elbow') {
-      add([0, 0], [0, -1]); add([0, 0], [1, 0]);
-      sym = { id: 99, type, at: { k: 'node', p: [0, 0] } };
-    } else if (def.place === 'tee') {
-      add([-1, 0], [0, 0]); add([0, 0], [1, 0]); add([0, 0], [0, -1]);
-      sym = { id: 99, type, at: { k: 'node', p: [0, 0] } };
+      sym = { id: 99, type, at: { k: 'line', id, t: def.cock ? 1 : 0.5 }, rot: 0 };
+    } else if (def.cock) {
+      add([0, -1], [0, 0]);
+      sym = { id: 99, type, at: { k: 'node', p: [0, 0] }, rot: 0, name: false };
     } else {
       add([0, 0], [1, 0]);
       sym = { id: 99, type, at: { k: 'node', p: [0, 0] }, rot: 1, name: false };
@@ -258,11 +294,14 @@
       }
     }
     // 凡例
-    const ly = 965;
+    const ly = 905;
     out.push(`<line class="pipe k-supply" x1="${X0}" y1="${ly}" x2="${X0 + 50}" y2="${ly}"/><text class="tm" x="${X0 + 58}" y="${ly + 6}">供給</text>`);
     out.push(`<line class="pipe k-consume" x1="${X0 + 120}" y1="${ly}" x2="${X0 + 170}" y2="${ly}"/><text class="tm" x="${X0 + 178}" y="${ly + 6}">消費</text>`);
-    out.push(`<text class="tm" x="${X0}" y="${ly + 30}">図は縮尺どおりではありません。</text>`);
-    out.push(`<text class="tm" x="${X0}" y="${ly + 52}">長さは入力した数字です。</text>`);
+    out.push('<g class="legend">' + R.pipe([X0, ly + 30], [X0 + 54, ly + 30], 'unknown', 'flex') + R.pipe([X0 + 160, ly + 30], [X0 + 214, ly + 30], 'unknown', 'mflex') + '</g>');
+    out.push(`<text class="tm" x="${X0 + 62}" y="${ly + 36}">フレキ管</text>`);
+    out.push(`<text class="tm" x="${X0 + 222}" y="${ly + 36}">金属フレキ</text>`);
+    out.push(`<text class="tm" x="${X0}" y="${ly + 72}">図は縮尺どおりではありません。</text>`);
+    out.push(`<text class="tm" x="${X0}" y="${ly + 94}">長さは入力した数字です。</text>`);
     out.push('</svg>');
     return out.join('');
   };

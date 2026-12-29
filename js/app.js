@@ -254,6 +254,8 @@
       <div class="seg">${M.STD_SIZES.map((s) => `<button data-size="${s}" class="${l.size === s ? 'on' : ''}">${s}</button>`).join('')}
         <button data-act="othersize" class="${isOther ? 'on' : ''}">その他</button></div>
       ${isOther ? `<div class="row" style="margin-top:8px"><input id="inSize" inputmode="numeric" placeholder="例：40A" value="${esc(l.size && !M.STD_SIZES.includes(l.size) ? l.size : '')}"><button data-act="setsize" class="primary">決定</button></div>` : ''}
+      <div class="lab">管の種類</div>
+      <div class="seg">${M.MATS.map(([k, n]) => `<button data-mat="${k}" class="${(l.mat || 'steel') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       <div class="lab">長さ（m・小数第2位まで）</div>
       <div class="row"><input id="inLen" inputmode="decimal" placeholder="例：2.5" value="${l.len != null ? M.fmtLen(l.len) : ''}"><span>m</span><button data-act="setlen" class="primary">決定</button></div>
       <div class="lab">配管の種類</div>
@@ -300,7 +302,7 @@
       if (!r.ok) return '';
       const d = r.fr.d, n = r.fr.n;
       let s = d[2] !== 0 ? (n[0] ? '左の面に立てる' : '右の面に立てる') : (n[2] ? '縦に立てる' : '寝かせる');
-      if (sym.type === 'gascock' && ((sym.rot || 0) & 2)) s += '・出口を反対に';
+      if (def.cock && ((sym.rot || 0) & 2)) s += '・出口を反対に';
       return s;
     }
     return (sym.rot || 0) % 2 === 0 ? '正面が右斜め' : '正面が左斜め';
@@ -326,12 +328,14 @@
   }
 
   function palette(el) {
-    const btn = (t) => `<button data-sym="${t}" class="${symType === t ? 'on' : ''}">${R.icon(t)}<span>${GI.SYMBOLS[t].label}</span></button>`;
+    const btn = (t) => `<button data-sym="${t}" class="${symType === t ? 'on' : ''}">${R.icon(t)}<span>${GI.SYMBOLS[t].short || GI.SYMBOLS[t].label}</span></button>`;
     const pipe = GI.SYMBOL_ORDER.filter((t) => GI.SYMBOLS[t].group === 'pipe');
+    const cock = GI.SYMBOL_ORDER.filter((t) => GI.SYMBOLS[t].group === 'cock');
     const app = GI.SYMBOL_ORDER.filter((t) => GI.SYMBOLS[t].group === 'app');
     el.innerHTML = `<h3>記号を置く</h3>
       <p class="hint">${symType ? `「${GI.SYMBOLS[symType].label}」を、線や点の近くで<b>指で押してください</b>。押している間、付く場所が薄く出ます。指を離すと置けます。` : 'まず置く記号を選んでください。'}</p>
       <div class="ptitle">配管の記号</div><div class="palette">${pipe.map(btn).join('')}</div>
+      <div class="ptitle">ガス栓</div><div class="palette">${cock.map(btn).join('')}</div>
       <div class="ptitle">器具の記号</div><div class="palette">${app.map(btn).join('')}</div>`;
   }
 
@@ -343,6 +347,11 @@
       otherSize = false;
       const l = M.line(doc, sel.id);
       commit(() => { l.size = b.dataset.size; });
+      return;
+    }
+    if (b.dataset.mat) {
+      const l = M.line(doc, sel.id);
+      commit(() => { l.mat = b.dataset.mat; });
       return;
     }
     if (b.dataset.kind !== undefined) {
@@ -644,7 +653,7 @@
     if (!g || g.fail) {
       renderOverlay();
       const def = GI.SYMBOLS[symType];
-      const where = { line: '線の上', elbow: '2本の線が直角に曲がる点', tee: '3本の線が集まる点', node: '線の端や、線がつながる点', end: def.onCock ? '線の端か、ガス栓' : '線の端' }[def.place];
+      const where = { line: '線の上', node: '線の端や、線がつながる点', end: def.onCock ? '線の端か、ガス栓' : '線の端' }[def.place];
       toast(`「${def.label}」は${where}の近くで押してください`);
       return;
     }

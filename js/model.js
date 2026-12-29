@@ -11,6 +11,9 @@
   const M = GI.Model = {};
 
   M.STD_SIZES = ['15A', '20A', '25A', '32A'];
+  /** 管の種類：鋼管（直線）・金属フレキ（ゆるい波線＋太い斜線）・フレキ管（波線） */
+  M.MATS = [['steel', '鋼管'], ['mflex', '金属フレキ'], ['flex', 'フレキ管']];
+  M.matName = (m) => (M.MATS.find((x) => x[0] === m) || M.MATS[0])[1];
   M.empty = () => ({ v: 1, seq: 1, lines: [], syms: [], texts: [] });
   M.key = (p) => p[0] + ',' + p[1];
   const key = M.key;
@@ -160,7 +163,7 @@
       const d = st.v;
       const n = M.planes(d)[rot % 2];
       let out = d;
-      if (sym.type === 'gascock') {
+      if (def.cock) {
         const base = at.t <= 0 ? V.neg(d) : d;
         out = rot & 2 ? V.neg(base) : base;
       }
@@ -171,29 +174,24 @@
       const w = GI.lat(at.p[0], at.p[1]);
       const dirs = M.nodeDirs(g, k);
       const base = { x: w[0], y: w[1] };
-      if (def.place === 'elbow') {
-        if (dirs.length === 2 && V.dot(dirs[0], dirs[1]) === 0) return Object.assign(base, { ok: true, fr: { dirs } });
-        return Object.assign(base, { ok: false, reason: 'エルボは、2本の線が直角に曲がる点に付けてください' });
-      }
-      if (def.place === 'tee') {
-        if (dirs.length === 3) return Object.assign(base, { ok: true, fr: { dirs } });
-        return Object.assign(base, { ok: false, reason: 'チーズは、3本の線が集まる点に付けてください' });
-      }
       if (!dirs.length) return Object.assign(base, { ok: false, reason: '付け先の線がありません' });
       const fs = M.frontOf(rot);
       return Object.assign(base, { ok: true, fr: { f: fs.f, s: fs.s, e: dirs[0] }, dirs });
     }
     if (at.k === 'sym') {
       const cock = M.sym(doc, at.id);
-      if (!cock || cock.type !== 'gascock' || (depth || 0) > 2) return { ok: false, reason: '付け先のガス栓がありません', x: 0, y: 0 };
+      if (!cock || !GI.SYMBOLS[cock.type] || !GI.SYMBOLS[cock.type].cock || (depth || 0) > 2) return { ok: false, reason: '付け先のガス栓がありません', x: 0, y: 0 };
       const rc = M.resolve(doc, g, cock, (depth || 0) + 1);
       if (!rc.ok) return { ok: false, reason: '付け先のガス栓が正しく付いていません', x: rc.x, y: rc.y };
       const fs = M.frontOf(rot);
-      const O3 = GI.cockOutlet(rc.fr);
-      const out = rc.fr.out;
+      const cdef = GI.SYMBOLS[cock.type];
+      const ol = cdef.outlet(rc.fr);
+      const O3 = ol.p, out = ol.dir;
       const vert = out[2] !== 0;
       const hd = vert ? fs.s : out;
-      const port3 = V.sum(O3, V.mul(hd, vert ? 1.0 : 0.9), V.mul(Z, vert ? -1.6 : -1.2));
+      // 床BOXコックは床の上に並べる。ほかは少し下（床）に置く
+      const port3 = cdef.floor ? V.sum(O3, V.mul(hd, 1.1))
+        : V.sum(O3, V.mul(hd, vert ? 1.0 : 0.9), V.mul(Z, vert ? -1.6 : -1.2));
       const o = GI.proj(O3), p = GI.proj(port3);
       return {
         ok: true, x: rc.x + p[0], y: rc.y + p[1],
@@ -229,6 +227,7 @@
     if (sym.at.k === 'sym') {
       const cock = M.sym(doc, sym.at.id);
       if (cock && cock.at.k === 'line' && kinds.final.get(cock.at.id) === 'supply') return 'supply';
+      if (cock && cock.at.k === 'node' && (g.adj.get(key(cock.at.p)) || []).some((a) => kinds.final.get(a.line) === 'supply')) return 'supply';
     }
     return null;
   };
@@ -262,8 +261,6 @@
     } else {
       for (const k of g.adj.keys()) {
         const dirs = M.nodeDirs(g, k);
-        if (def.place === 'elbow' && !(dirs.length === 2 && V.dot(dirs[0], dirs[1]) === 0)) continue;
-        if (def.place === 'tee' && dirs.length !== 3) continue;
         if (def.place === 'end' && dirs.length !== 1) continue;
         const p = k.split(',').map(Number);
         const at = { k: 'node', p };
@@ -273,7 +270,7 @@
       }
       if (def.onCock) {
         for (const c of others) {
-          if (c.type !== 'gascock') continue;
+          if (!GI.SYMBOLS[c.type].cock) continue;
           const at = { k: 'sym', id: c.id };
           if (taken(at)) continue;
           const rc = M.resolve(doc, g, c);
@@ -348,7 +345,8 @@
       if (l.len == null) res.noLen++;
       if (k === 'unknown' || !l.size || l.len == null) continue;
       const t = res[k];
-      t.by.set(l.size, (t.by.get(l.size) || 0) + l.len);
+      const rk = l.size + (l.mat && l.mat !== 'steel' ? ' ' + M.matName(l.mat) : '');
+      t.by.set(rk, (t.by.get(rk) || 0) + l.len);
       t.total += l.len;
     }
     for (const t of [res.supply, res.consume]) {
@@ -375,6 +373,7 @@
         size: typeof l.size === 'string' ? l.size.slice(0, 8) : null,
         len: Number.isInteger(l.len) && l.len >= 0 ? l.len : null,
         kind: l.kind === 'supply' || l.kind === 'consume' ? l.kind : null,
+        mat: M.MATS.some((x) => x[0] === l.mat) ? l.mat : 'steel',
       });
       max = Math.max(max, l.id);
     }
@@ -397,24 +396,22 @@
   /* ---------- 例の図（確認用） ---------- */
   M.example = () => {
     const d = M.empty();
-    const L = (a, b, size, m) => { const l = { id: d.seq++, a, b, size, len: M.parseLen(m), kind: null }; d.lines.push(l); return l.id; };
+    const L = (a, b, size, m, mat) => { const l = { id: d.seq++, a, b, size, len: M.parseLen(m), kind: null, mat: mat || 'steel' }; d.lines.push(l); return l.id; };
     const S = (type, at, rot) => { const s = { id: d.seq++, type, at, rot: rot || 0, name: true }; d.syms.push(s); return s.id; };
     // 供給 2本
     const l1 = L([0, 0], [0, 2], '20A', '3.0');
     const l2 = L([0, 2], [4, 2], '25A', '1.5');
     // 消費 3本
     L([4, 2], [7, 2], '20A', '2.0');
-    L([7, 2], [7, 4], '15A', '1.2');
-    const l5 = L([7, 2], [12, 2], '20A', '3.5');
+    L([7, 2], [7, 4], '15A', '1.2', 'mflex');
+    const l5 = L([7, 2], [12, 2], '20A', '3.5', 'flex');
     S('cylinder', { k: 'node', p: [0, 0] }, 0);
     S('regulator', { k: 'line', id: l1, t: 0.5 });
-    S('elbow', { k: 'node', p: [0, 2] });
     S('valve', { k: 'line', id: l2, t: 0.25 });
     S('meter', { k: 'node', p: [4, 2] }, 0);
-    S('tee', { k: 'node', p: [7, 2] });
     S('heater', { k: 'node', p: [7, 4] }, 0);
     S('stove', { k: 'node', p: [12, 2] }, 0);
-    const c = S('gascock', { k: 'line', id: l5, t: 0.4 }, 0);
+    const c = S('flexcock', { k: 'line', id: l5, t: 0.4 }, 0);
     S('fanheater', { k: 'sym', id: c }, 0);
     d.texts.push({ id: d.seq++, p: [40, 60], s: '例の図（見本）' });
     return d;

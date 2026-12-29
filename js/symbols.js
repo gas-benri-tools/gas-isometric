@@ -48,45 +48,83 @@
     pen.frustum(mul(fr.n, 0.3), mul(fr.n, 0.1), 0.2, 0.2, 'sf');   // ダイヤフラム（円盤）
   }
 
-  function drawGascock(pen, fr) {
+  /* ---------- ガス栓（線に付くもの） ----------
+   * fr.out … 出口の向き（線の端に置くと外向き。「向きを変える」で反対にもできる）
+   */
+  const outPerp = (fr) => GI.perpAxes(fr.out);
+  // ガス栓の本体とつまみ（共通）
+  function cockBody(pen, fr) {
     const q = inPlane(fr.out, fr.n);
-    pen.frustum(mul(fr.out, 0.2), mul(fr.out, 0.3), 0.08, 0.055, 'sf'); // ホース口
     pen.path([q(0, 0), q(0, 0.34), q(-0.3, 0.34)], 'sl w2');           // つまみ
     bowtie(pen, q, 0.24, 0.17);
     pen.dot([0, 0, 0], 2.2);
   }
-  /** ガス栓のホース口の先（ファンヒーターのホースがつながる所） */
-  GI.cockOutlet = (fr) => mul(fr.out, 0.52);
-
-  /* ---------- 点に付く記号 ---------- */
-
-  function drawElbow(pen, fr) {
-    const [d1, d2] = fr.dirs, r = 0.45, t = 0.14;
-    pen.path([mul(d1, r), [0, 0, 0], mul(d2, r)], 'wipe');   // 角の線を消す
-    const c = V.add(mul(d1, r), mul(d2, r));
-    const arc = [];
-    for (let k = 0; k <= 16; k++) {
-      const a = Math.PI / 2 * k / 16;
-      arc.push(V.sub(c, V.add(mul(d2, r * Math.cos(a)), mul(d1, r * Math.sin(a)))));
-    }
-    pen.path(arc, 'stub');
-    pen.line(V.sub(mul(d1, r), mul(d2, t)), V.add(mul(d1, r), mul(d2, t)), 'sl w2');
-    pen.line(V.sub(mul(d2, r), mul(d1, t)), V.add(mul(d2, r), mul(d1, t)), 'sl w2');
+  // ネジガス栓：出口にネジ山（輪の線）
+  function drawScrewCock(pen, fr) {
+    const [A, B] = outPerp(fr);
+    pen.frustum(mul(fr.out, 0.2), mul(fr.out, 0.26), 0.075, 0.075, 'sf');
+    for (const t of [0.3, 0.37, 0.44]) pen.ellipse(mul(fr.out, t), A, B, 0.075, 'sl');
+    cockBody(pen, fr);
   }
+  // フレキガス栓：出口に六角ナット（太い輪）＋短い口
+  function drawFlexCock(pen, fr) {
+    pen.frustum(mul(fr.out, 0.32), mul(fr.out, 0.14), 0.055, 0.055, 'sf');
+    pen.frustum(mul(fr.out, 0.2), mul(fr.out, 0.13), 0.12, 0.12, 'sf');
+    cockBody(pen, fr);
+  }
+  // 機器接続ガス栓：丸い本体＋プラグ口
+  function connectorBody(pen, fr) {
+    const q = inPlane(fr.out, fr.n);
+    pen.frustum(mul(fr.out, -0.22), mul(fr.out, 0.38), 0.15, 0.15, 'sf');
+    pen.line(q(-0.04, 0.15), q(-0.04, 0.34), 'sl w2');
+    pen.line(q(-0.2, 0.34), q(0.12, 0.34), 'sl w2');                    // つまみ
+  }
+  // UI：出口がまっすぐ
+  function drawCockUI(pen, fr) {
+    connectorBody(pen, fr);
+    pen.frustum(mul(fr.out, 0.16), mul(fr.out, 0.22), 0.1, 0.1, 'sf');
+    const [A, B] = outPerp(fr);
+    pen.ellipse(mul(fr.out, 0.38), A, B, 0.05, 'sb');
+  }
+  // UL：出口がL字に曲がる（面の向きと反対側へ）
+  function drawCockUL(pen, fr) {
+    connectorBody(pen, fr);
+    const dn = V.neg(fr.n);
+    pen.frustum(mul(fr.out, 0.16), mul(fr.out, 0.1), 0.1, 0.1, 'sf');
+    pen.frustum(mul(fr.out, 0.24), mul(dn, 0.3), 0.1, 0.1, 'sf');
+    const [A, B] = GI.perpAxes(dn);
+    pen.ellipse(V.add(mul(fr.out, 0.24), mul(dn, 0.3)), A, B, 0.05, 'sb');
+  }
+  const lineOutlet = (fr) => ({ p: mul(fr.out, 0.48), dir: fr.out });
+  const ulOutlet = (fr) => ({ p: V.add(mul(fr.out, 0.24), mul(fr.n, -0.32)), dir: V.neg(fr.n) });
 
-  function drawTee(pen, fr) {
-    const ds = fr.dirs, r = 0.42, t = 0.14;
-    let run = null, br = null;
-    for (let a = 0; a < 3 && !run; a++) for (let b = a + 1; b < 3; b++) {
-      if (V.eq(ds[a], V.neg(ds[b]))) { run = ds[a]; br = ds[3 - a - b]; break; }
-    }
-    for (const d of ds) pen.line([0, 0, 0], mul(d, r), 'stub');
-    for (const d of ds) {
-      // 枝の端の短い線は、もう一方の線と同じ面の中に引く
-      const other = run ? (V.eq(d, br) ? run : br) : ds.find((x) => x !== d);
-      pen.line(V.sub(mul(d, r), mul(other, t)), V.add(mul(d, r), mul(other, t)), 'sl w2');
-    }
-    pen.dot([0, 0, 0], 3.2);
+  /* ---------- BOXコック（線の端に付くもの） ---------- */
+  const WB = { w: 0.55, dp: 0.14, h: 0.55 };
+  function wallBox(fr) {
+    const B = bodyBase(fr, WB.w, WB.dp, WB.h, 0.5);
+    return { B, F: front(B, fr, WB.dp) };
+  }
+  function drawWallBox(pen, fr) {
+    const { B, F } = wallBox(fr);
+    boxAt(pen, B, fr, WB.w, WB.dp, WB.h);
+    frontRect(pen, F, -0.2, 0.2, 0.08, WB.h - 0.08);                  // 箱の中（くぼみ）
+    const c = F(0, WB.h * 0.42);
+    const q = (p, r) => V.add(c, V.add(mul(fr.f, p), mul(Z, r)));
+    pen.line(q(0, 0), q(0, 0.16), 'sl w2');                              // つまみ
+    pen.frustum(c, mul(fr.f, 0.26), 0.06, 0.045, 'sf');                  // 出口
+    pen.meta.label = sum(B, mul(Z, WB.h + 0.3));
+  }
+  const FB = { w: 0.6, dp: 0.6, h: 0.1 };
+  function floorBox(fr) { return bodyBase(fr, FB.w, FB.dp, FB.h, 0.5); }
+  function drawFloorBox(pen, fr) {
+    const B = floorBox(fr);
+    boxAt(pen, B, fr, FB.w, FB.dp, FB.h);
+    const T = (a, b) => sum(B, mul(Z, FB.h), mul(fr.s, a), mul(fr.f, b));
+    pen.poly([T(-0.22, -0.22), T(0.22, -0.22), T(0.22, 0.22), T(-0.22, 0.22)], 'sp'); // ふたの中
+    const c = T(0, 0);
+    pen.line(c, V.add(c, mul(fr.s, 0.2)), 'sl w2');                       // つまみ
+    pen.frustum(c, mul(Z, 0.26), 0.06, 0.045, 'sf');                     // 出口（上向き）
+    pen.meta.label = sum(B, mul(Z, FB.h + 0.5));
   }
 
   /* ---------- 立てて置く記号 ---------- */
@@ -194,20 +232,26 @@
 
   /*
    * 記号の一覧
-   *   place: 'line' 線の上 / 'elbow' 曲がる点 / 'tee' 3本の点 / 'node' 点 / 'end' 線の端
+   *   place: 'line' 線の上 / 'node' 点 / 'end' 線の端
+   *   cock : ガス栓（ファンヒーターを付けられる）。outlet は出口の位置と向き
    *   rots : 「向きを変える」で切り替わる向きの数（1なら自動のみ）
    */
   GI.SYMBOLS = {
     cylinder: { label: '容器', group: 'pipe', place: 'node', rots: 2, draw: drawCylinder },
     meter: { label: 'メーター', group: 'pipe', place: 'node', rots: 2, draw: drawMeter },
     valve: { label: 'バルブ', group: 'pipe', place: 'line', rots: 2, draw: drawValve },
-    elbow: { label: 'エルボ', group: 'pipe', place: 'elbow', rots: 1, draw: drawElbow },
-    tee: { label: 'チーズ', group: 'pipe', place: 'tee', rots: 1, draw: drawTee },
     regulator: { label: '調整器', group: 'pipe', place: 'line', rots: 2, draw: drawRegulator },
-    gascock: { label: 'ガス栓', group: 'pipe', place: 'line', rots: 4, draw: drawGascock },
+    gascock: { label: 'ネジガス栓', group: 'cock', place: 'line', rots: 4, cock: true, outlet: lineOutlet, draw: drawScrewCock },
+    flexcock: { label: 'フレキガス栓', group: 'cock', place: 'line', rots: 4, cock: true, outlet: lineOutlet, draw: drawFlexCock },
+    cockui: { label: '機器接続ガス栓（UI）', short: '機器接続UI', group: 'cock', place: 'line', rots: 4, cock: true, outlet: lineOutlet, draw: drawCockUI },
+    cockul: { label: '機器接続ガス栓（UL）', short: '機器接続UL', group: 'cock', place: 'line', rots: 4, cock: true, outlet: ulOutlet, draw: drawCockUL },
+    wallbox: { label: '壁BOXコック', group: 'cock', place: 'end', rots: 2, cock: true, draw: drawWallBox,
+      outlet: (fr) => ({ p: V.add(wallBox(fr).F(0, WB.h * 0.42), mul(fr.f, 0.28)), dir: fr.f }) },
+    floorbox: { label: '床BOXコック', group: 'cock', place: 'end', rots: 2, cock: true, floor: true, draw: drawFloorBox,
+      outlet: (fr) => ({ p: sum(floorBox(fr), mul(Z, FB.h + 0.28)), dir: Z }) },
     heater: { label: '給湯器', group: 'app', place: 'end', rots: 2, appliance: true, draw: drawHeater },
     stove: { label: 'コンロ', group: 'app', place: 'end', rots: 2, appliance: true, draw: drawStove },
     fanheater: { label: 'ファンヒーター', group: 'app', place: 'end', rots: 2, appliance: true, onCock: true, draw: drawFanheater },
   };
-  GI.SYMBOL_ORDER = ['cylinder', 'meter', 'valve', 'elbow', 'tee', 'regulator', 'gascock', 'heater', 'stove', 'fanheater'];
+  GI.SYMBOL_ORDER = ['cylinder', 'meter', 'valve', 'regulator', 'gascock', 'flexcock', 'cockui', 'cockul', 'wallbox', 'floorbox', 'heater', 'stove', 'fanheater'];
 })(typeof window !== 'undefined' ? window : globalThis);
