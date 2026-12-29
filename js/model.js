@@ -90,18 +90,26 @@
   /** 線ごとの自動判定 'supply' / 'consume' / 'unknown' */
   M.autoKinds = (doc, g) => {
     const meterK = new Set(), contK = new Set();
+    const meterPairs = [];
     for (const s of doc.syms) {
       if (s.at.k !== 'node') continue;
+      if (s.type === 'meter') {
+        // メーターの入口と出口：どちらも境目。2つはメーターの中でつながっている
+        const [a, b] = M.meterPorts(s).map(key);
+        meterK.add(a); meterK.add(b); meterPairs.push([a, b]);
+        continue;
+      }
       const k = key(s.at.p);
       if (!g.adj.has(k)) continue;
-      if (s.type === 'meter') meterK.add(k);
       if (s.type === 'cylinder') contK.add(k);
     }
     // つながっているまとまりごとに分ける
     const parent = new Map();
     const find = (k) => { while (parent.get(k) !== k) { parent.set(k, parent.get(parent.get(k))); k = parent.get(k); } return k; };
     for (const k of g.adj.keys()) parent.set(k, k);
+    for (const k of meterK) if (!parent.has(k)) parent.set(k, k);
     for (const s of g.segs) parent.set(find(s.ka), find(s.kb));
+    for (const [a, b] of meterPairs) parent.set(find(a), find(b));
     const hasM = new Set([...meterK].map(find)), hasC = new Set([...contK].map(find));
     const ok = (k) => hasM.has(find(k)) && hasC.has(find(k));
 
@@ -147,6 +155,13 @@
   };
   const third = (a, b) => [1 - Math.abs(a[0]) - Math.abs(b[0]), 1 - Math.abs(a[1]) - Math.abs(b[1]), 1 - Math.abs(a[2]) - Math.abs(b[2])];
   M.frontOf = (rot) => ((rot || 0) % 2 === 0 ? { f: X, s: Y } : { f: Y, s: X });
+  /** メーターの出口の口：入口から右へ1マス（正面の向きで決まる） */
+  M.meterStep = (rot) => ((rot || 0) % 2 === 0 ? { d: [1, 0], v: [0, -1, 0] } : { d: [1, -1], v: [1, 0, 0] });
+  M.meterPorts = (sym) => {
+    const st = M.meterStep(sym.rot);
+    const a = sym.at.p;
+    return [a, [a[0] + st.d[0], a[1] + st.d[1]]];
+  };
 
   /** 記号の位置（図の中）と向きを求める */
   M.resolve = (doc, g, sym, depth) => {
@@ -168,6 +183,14 @@
         out = rot & 2 ? V.neg(base) : base;
       }
       return { ok: true, x: w[0], y: w[1], fr: { d, n, m: third(d, n), out } };
+    }
+    if (at.k === 'node' && def.place === 'meter') {
+      const w = GI.lat(at.p[0], at.p[1]);
+      const fs = M.frontOf(rot);
+      const [a, b] = M.meterPorts(sym).map(key);
+      const res = { x: w[0], y: w[1], ok: true, fr: { f: fs.f, s: fs.s, o3: M.meterStep(rot).v } };
+      if (!g.adj.has(a) && !g.adj.has(b)) Object.assign(res, { ok: false, reason: '付け先の線がありません' });
+      return res;
     }
     if (at.k === 'node') {
       const k = key(at.p);
@@ -246,7 +269,30 @@
     };
     const others = doc.syms.filter((s) => s.id !== exceptId);
     const taken = (at) => others.some((s) => s.type === type && JSON.stringify(s.at) === JSON.stringify(at));
-    if (def.place === 'line') {
+    if (def.place === 'meter') {
+      // 入口（左の口）か出口（右の口）が、線の端に来る置き方を探す
+      for (const k of g.adj.keys()) {
+        const N = k.split(',').map(Number);
+        const dirs = M.nodeDirs(g, k);
+        for (const rot of [0, 1]) {
+          const st = M.meterStep(rot);
+          for (const role of ['in', 'out']) {
+            const A = role === 'in' ? N : [N[0] - st.d[0], N[1] - st.d[1]];
+            const Bp = [A[0] + st.d[0], A[1] + st.d[1]];
+            const at = { k: 'node', p: A };
+            if (others.some((s) => s.type === 'meter' && key(s.at.p) === key(A))) continue;
+            const linked = (g.adj.has(key(A)) ? 1 : 0) + (g.adj.has(key(Bp)) ? 1 : 0);
+            // 入口に入ってくる線の向きのまま、出口が先に続く置き方を優先
+            const straight = role === 'in' && dirs.some((d) => V.eq(d, V.neg(st.v))) ? 1 : 0;
+            const w = GI.lat(N[0], N[1]);
+            const d = Math.hypot(w[0] - wx, w[1] - wy);
+            if (d > tol) continue;
+            const score = linked * 1000 + straight * 100 + (role === 'in' ? 10 : 0) - d / 1000;
+            if (!best || score > best.score) { const pa = GI.lat(A[0], A[1]); best = { at, x: pa[0], y: pa[1], d, rot, score }; }
+          }
+        }
+      }
+    } else if (def.place === 'line') {
       for (const l of doc.lines) {
         const st = M.step(l);
         if (!st) continue;
@@ -403,7 +449,7 @@
     const l1 = L([0, 0], [0, 2], '20A', '3.0');
     const l2 = L([0, 2], [4, 2], '25A', '1.5');
     // 消費 3本
-    L([4, 2], [7, 2], '20A', '2.0');
+    L([5, 2], [7, 2], '20A', '2.0');
     L([7, 2], [7, 4], '15A', '1.2', 'mflex');
     const l5 = L([7, 2], [12, 2], '20A', '3.5', 'flex');
     S('cylinder', { k: 'node', p: [0, 0] }, 0);

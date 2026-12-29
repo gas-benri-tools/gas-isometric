@@ -179,15 +179,31 @@
     pen.meta.label = at(0.45);
   }
 
+  /*
+   * ガスメーター：上に入口（左）と出口（右）の2つの口。
+   * 基準点＝入口の口の先。出口の口は fr.o3 の向きに1マス先。
+   */
   function drawMeter(pen, fr) {
-    const w = 0.8, dp = 0.5, h = 1.0;
-    const B = mul(Z, -h / 2);
+    const w = 1.45, dp = 0.55, h = 1.1, stub = 0.3;
+    const C = V.add(mul(fr.o3, 0.5), mul(Z, -stub));   // 箱の上面の中心
+    const B = V.add(C, mul(Z, -h));                     // 箱の底の中心
+    const ports = [[0, 0, 0], fr.o3].sort((p, q) => (p[0] + p[1]) - (q[0] + q[1])); // 奥から
+    const drawPort = (P) => {
+      pen.frustum(V.add(P, mul(Z, -stub)), mul(Z, stub), 0.08, 0.08, 'sf');
+      pen.frustum(V.add(P, mul(Z, -0.16)), mul(Z, 0.09), 0.13, 0.13, 'sf');   // ナット
+    };
+    // 奥側の口は箱より先に、手前の口は箱のあとに描く
     boxAt(pen, B, fr, w, dp, h);
+    ports.forEach(drawPort);
     const F = front(B, fr, dp);
-    pen.ellipse(F(0, 0.68), fr.s, Z, 0.2, 'sf');                  // 目盛り
-    pen.line(F(0, 0.68), F(0.12, 0.76), 'sl');
-    pen.text(F(0, 0.28), 'M', GI.G * 0.36);
-    pen.meta.label = sum(B, mul(Z, h + 0.3));
+    frontRect(pen, F, -0.42, 0.42, h * 0.5, h * 0.88, 'sf');      // 表示窓
+    pen.ellipse(F(-0.18, h * 0.69), fr.s, Z, 0.11, 'sf');
+    for (const a of [0.05, 0.17, 0.29]) frontRect(pen, F, a - 0.05, a + 0.05, h * 0.63, h * 0.75, 'sp');
+    pen.text(F(0, h * 0.24), 'M', GI.G * 0.38);
+    // 入口・出口の文字（真っすぐ）
+    pen.text(V.add([0, 0, 0], mul(Z, 0.28)), '入', GI.G * 0.26, 'st tag');
+    pen.text(V.add(fr.o3, mul(Z, 0.28)), '出', GI.G * 0.26, 'st tag');
+    pen.meta.label = sum(B, mul(Z, h + stub + 0.5));
   }
 
   function drawHeater(pen, fr) {
@@ -245,7 +261,7 @@
    */
   GI.SYMBOLS = {
     cylinder: { label: '容器', group: 'pipe', place: 'node', rots: 2, draw: drawCylinder },
-    meter: { label: 'メーター', group: 'pipe', place: 'node', rots: 2, draw: drawMeter },
+    meter: { label: 'メーター', group: 'pipe', place: 'meter', rots: 2, draw: drawMeter },
     valve: { label: 'バルブ', group: 'pipe', place: 'line', rots: 2, draw: drawValve },
     regulator: { label: '調整器', group: 'pipe', place: 'line', rots: 2, draw: drawRegulator },
     gascock: { label: 'ネジガス栓', group: 'cock', place: 'line', rots: 4, cock: true, outlet: lineOutlet, draw: drawScrewCock },

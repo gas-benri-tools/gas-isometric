@@ -588,7 +588,7 @@
         const s = M.sym(doc, g.target);
         const gr = M.graph(doc);
         const c = M.snap(doc, gr, s.type, wx, wy, SNAP / view.k, s.id);
-        if (c) s.at = c.at;
+        if (c) { s.at = c.at; if (c.rot !== undefined) s.rot = c.rot; }
       } else if (g.act === 'line') {
         const a = GI.snapLat(sx0, sy0), b = GI.snapLat(wx, wy);
         M.moveLine(doc, g.target, b[0] - a[0], b[1] - a[1]);
@@ -644,7 +644,7 @@
     else {
       const tmp = { id: -1, type: symType, at: c.at, rot: 0 };
       const d = JSON.parse(JSON.stringify(doc)); d.syms.push(tmp);
-      ghost = { type: symType, at: c.at, x: c.x, y: c.y, rot: M.defaultRot(d, M.graph(d), tmp) };
+      ghost = { type: symType, at: c.at, x: c.x, y: c.y, rot: c.rot !== undefined ? c.rot : M.defaultRot(d, M.graph(d), tmp) };
     }
     renderOverlay();
   }
@@ -654,7 +654,7 @@
     if (!g || g.fail) {
       renderOverlay();
       const def = GI.SYMBOLS[symType];
-      const where = { line: '線の上', node: '線の端や、線がつながる点', end: def.onCock ? '線の端か、ガス栓' : '線の端' }[def.place];
+      const where = { line: '線の上', node: '線の端や、線がつながる点', meter: '供給管の終わり（または消費管の始まり）の点', end: def.onCock ? '線の端か、ガス栓' : '線の端' }[def.place];
       toast(`「${def.label}」は${where}の近くで押してください`);
       return;
     }
