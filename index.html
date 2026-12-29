@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<title>ガス配管アイソメ図</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="bar">
+    <div class="grp modes" role="group" aria-label="モード">
+      <button data-mode="line">線</button>
+      <button data-mode="select">選択</button>
+      <button data-mode="symbol">記号</button>
+      <button data-mode="text">文字</button>
+    </div>
+    <div class="grp">
+      <button id="bUndo">ひとつ戻す</button>
+      <button id="bRedo">やり直す</button>
+      <button id="bDel">削除</button>
+    </div>
+    <div class="grp">
+      <button id="bFit">全体</button>
+      <button id="bMenu" aria-haspopup="true">その他 ▾</button>
+    </div>
+  </header>
+  <div id="menu" hidden>
+    <button data-menu="image">画像で保存</button>
+    <button data-menu="print">印刷（A4横）</button>
+    <button data-menu="samples">記号の見本</button>
+    <button data-menu="example">例の図を出す</button>
+    <button data-menu="clear" class="danger">全部消す</button>
+  </div>
+  <main id="main">
+    <div id="stage">
+      <svg id="cv" xmlns="http://www.w3.org/2000/svg">
+        <defs><style id="svgcss"></style></defs>
+        <g id="world"><path id="grid" class="grid"/><g id="content"></g><g id="overlay"></g></g>
+      </svg>
+      <div id="toast" hidden></div>
+    </div>
+    <aside id="sheet">
+      <div class="tabs" role="tablist">
+        <button data-tab="op">操作</button>
+        <button data-tab="sum">集計表</button>
+      </div>
+      <div id="sheetBody"></div>
+    </aside>
+  </main>
+</div>
+<div id="modal" hidden><div class="box"><div id="mBody"></div><div class="btns" id="mBtns"></div></div></div>
+<div id="print"></div>
+<script src="js/iso.js"></script>
+<script src="js/symbols.js"></script>
+<script src="js/model.js"></script>
+<script src="js/render.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
