@@ -52,6 +52,7 @@ input {
 }
 #menu[hidden] { display: none; }
 #menu button { text-align: left; min-width: 200px; }
+#menu .ver { color: var(--muted); font-size: 13px; text-align: right; padding: 2px 4px 0; }
 
 /* 図と横（下）の操作パネル */
 #main { flex: 1; display: flex; min-height: 0; }
