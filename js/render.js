@@ -30,6 +30,7 @@
   .stub{fill:none;stroke:#16191d;stroke-width:4;stroke-linecap:butt}
   .wipe{fill:none;stroke:#fff;stroke-width:8;stroke-linecap:round;stroke-linejoin:round}
   .st{font-weight:700;fill:#16191d;text-anchor:middle;dominant-baseline:central}
+  .tag{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
   .nm{font-size:12px;fill:#16191d;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
   .hose{fill:none;stroke:#16191d;stroke-width:1.6}
   .unk{fill:#fff;stroke:#d33;stroke-width:2;stroke-dasharray:3 3}
@@ -37,15 +38,17 @@
   .txt{font-size:15px;fill:#16191d;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round;dominant-baseline:central}
   .ghost{opacity:.45}
   .wave.k-consume{stroke-dasharray:18 8}
-  .tick{fill:none;stroke-width:3.2;stroke-linecap:butt}
+  .pipe2{fill:none;stroke-width:1.8;stroke-linecap:butt;stroke-dasharray:none}
+  .tick{fill:none;stroke-width:1.4;stroke-linecap:butt}
   .t-supply{stroke:#c43a1c}.t-consume{stroke:#1d5fc4}.t-unknown{stroke:#8a9099}
   `;
 
   /**
-   * 配管1本の線。鋼管＝直線、フレキ管＝ゆるい波線、金属フレキ＝ゆるい波線＋太い斜線
+   * 配管1本の線。鋼管＝直線、フレキ管＝ゆるい波線、金属フレキ＝2本線の間に斜線
    * （供給・消費の色と、実線・破線はそのまま）
    */
   R.pipe = (a, b, kind, mat, extra) => {
+    if (mat === 'mflex') return mflexPipe(a, b, kind, extra || '');
     const cls = `pipe k-${kind}`;
     const ex = extra || '';
     if (!mat || mat === 'steel') {
@@ -61,20 +64,25 @@
       const t = k / steps, w = Math.sin(t * waves * Math.PI * 2) * amp;
       d += `L${r1(a[0] + dx * t + nx * w)} ${r1(a[1] + dy * t + ny * w)}`;
     }
-    let out = `<path class="${cls} wave"${ex} d="${d}"/>`;
-    if (mat === 'mflex') {
-      // 太い斜線（線に対して60度）を一定の間隔で
-      const c = Math.cos(Math.PI / 3), s = Math.sin(Math.PI / 3), h = 6;
-      const tx = ux * c + nx * s, ty = uy * c + ny * s;
-      let tk = '';
-      for (let k = 0; k < waves; k++) {
-        const t = (k + 0.5) / waves, x = a[0] + dx * t, y = a[1] + dy * t;
-        tk += `M${r1(x - tx * h)} ${r1(y - ty * h)}L${r1(x + tx * h)} ${r1(y + ty * h)}`;
-      }
-      out += `<path class="tick t-${kind}" d="${tk}"/>`;
-    }
-    return out;
+    return `<path class="${cls} wave"${ex} d="${d}"/>`;
   };
+  // 金属フレキ：2本の平行線の間に斜線
+  function mflexPipe(a, b, kind, ex) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+    const ux = dx / L, uy = dy / L, nx = -uy, ny = ux, h = 4;
+    const rail = (o) => `<line class="pipe2 k-${kind}"${ex} x1="${r1(a[0] + nx * o)}" y1="${r1(a[1] + ny * o)}" x2="${r1(b[0] + nx * o)}" y2="${r1(b[1] + ny * o)}"/>`;
+    const gap = 8, n = Math.max(1, Math.floor((L - 4) / gap));
+    const start = (L - (n - 1) * gap) / 2;
+    let tk = '';
+    for (let k = 0; k < n; k++) {
+      const t = start + k * gap;
+      const x0 = a[0] + ux * (t - h) - nx * h, y0 = a[1] + uy * (t - h) - ny * h;
+      const x1 = a[0] + ux * (t + h) + nx * h, y1 = a[1] + uy * (t + h) + ny * h;
+      tk += `M${r1(x0)} ${r1(y0)}L${r1(x1)} ${r1(y1)}`;
+    }
+    return rail(-h) + rail(h) + `<path class="tick t-${kind}" d="${tk}"/>`;
+  }
+  
 
   /** 記号1つを描く */
   R.symbol = (doc, g, sym, cls) => {
@@ -226,6 +234,7 @@
     if (s.noSize) w.push(`太さが未入力の線が ${s.noSize} 本あります（集計に入っていません）`);
     if (s.noLen) w.push(`長さが未入力の線が ${s.noLen} 本あります（集計に入っていません）`);
     if (s.warnApps) w.push(`つなぎ方を確認してください：器具 ${s.warnApps} 台`);
+    if (s.supplyMflex) w.push(`供給配管に金属フレキが ${s.supplyMflex} 本あります（金属フレキは消費配管だけです）`);
     if (s.badSyms) w.push(`付け先がない・付け方が違う記号が ${s.badSyms} 個あります`);
     return w;
   };

@@ -29,9 +29,9 @@
   // 線の向き a 方向に p、面の向き b 方向に q 進んだ点
   const inPlane = (a, b) => (p, q) => V.add(mul(a, p), mul(b, q));
 
-  function bowtie(pen, q, h, w) {
-    pen.poly([q(-h, w), q(-h, -w), q(0, 0)], 'sf');
-    pen.poly([q(h, w), q(h, -w), q(0, 0)], 'sf');
+  function bowtie(pen, q, h, w, cls) {
+    pen.poly([q(-h, w), q(-h, -w), q(0, 0)], cls || 'sf');
+    pen.poly([q(h, w), q(h, -w), q(0, 0)], cls || 'sf');
   }
 
   function drawValve(pen, fr) {
@@ -53,23 +53,25 @@
    */
   const outPerp = (fr) => GI.perpAxes(fr.out);
   // ガス栓の本体とつまみ（共通）
-  function cockBody(pen, fr) {
+  function cockBody(pen, fr, cls) {
     const q = inPlane(fr.out, fr.n);
     pen.path([q(0, 0), q(0, 0.34), q(-0.3, 0.34)], 'sl w2');           // つまみ
-    bowtie(pen, q, 0.24, 0.17);
-    pen.dot([0, 0, 0], 2.2);
+    bowtie(pen, q, 0.24, 0.17, cls);
+    if (!cls) pen.dot([0, 0, 0], 2.2);
   }
-  // ネジガス栓：出口にネジ山（輪の線）
+  // ネジガス栓：本体は黒く塗る。出口に長いネジ山（輪の線）
   function drawScrewCock(pen, fr) {
     const [A, B] = outPerp(fr);
-    pen.frustum(mul(fr.out, 0.2), mul(fr.out, 0.26), 0.075, 0.075, 'sf');
-    for (const t of [0.3, 0.37, 0.44]) pen.ellipse(mul(fr.out, t), A, B, 0.075, 'sl');
-    cockBody(pen, fr);
+    pen.frustum(mul(fr.out, 0.2), mul(fr.out, 0.32), 0.07, 0.07, 'sf');
+    for (const t of [0.26, 0.32, 0.38, 0.44, 0.5]) pen.ellipse(mul(fr.out, t), A, B, 0.07, 'sl');
+    cockBody(pen, fr, 'sb');
   }
-  // フレキガス栓：出口に六角ナット（太い輪）＋短い口
+  // フレキガス栓：本体は白。出口に大きな灰色のナット＋じゃばらの口
   function drawFlexCock(pen, fr) {
-    pen.frustum(mul(fr.out, 0.32), mul(fr.out, 0.14), 0.055, 0.055, 'sf');
-    pen.frustum(mul(fr.out, 0.2), mul(fr.out, 0.13), 0.12, 0.12, 'sf');
+    const [A, B] = outPerp(fr);
+    pen.frustum(mul(fr.out, 0.34), mul(fr.out, 0.18), 0.085, 0.085, 'sf');
+    for (const t of [0.39, 0.45]) pen.ellipse(mul(fr.out, t), A, B, 0.1, 'sf');   // じゃばら
+    pen.frustum(mul(fr.out, 0.18), mul(fr.out, 0.16), 0.16, 0.16, 'sp');          // ナット
     cockBody(pen, fr);
   }
   // 機器接続ガス栓：丸い本体＋プラグ口
@@ -79,24 +81,29 @@
     pen.line(q(-0.04, 0.15), q(-0.04, 0.34), 'sl w2');
     pen.line(q(-0.2, 0.34), q(0.12, 0.34), 'sl w2');                    // つまみ
   }
-  // UI：出口がまっすぐ
+  // 種類の文字（UI・UL）はいつも真っすぐ、つまみの上に添える
+  const tag = (pen, fr, t) => pen.text(mul(fr.n, 0.8), t, GI.G * 0.3, 'st tag');
+  // UI：出口がまっすぐ（長い口）
   function drawCockUI(pen, fr) {
     connectorBody(pen, fr);
-    pen.frustum(mul(fr.out, 0.16), mul(fr.out, 0.22), 0.1, 0.1, 'sf');
+    pen.frustum(mul(fr.out, 0.16), mul(fr.out, 0.34), 0.1, 0.1, 'sf');
     const [A, B] = outPerp(fr);
-    pen.ellipse(mul(fr.out, 0.38), A, B, 0.05, 'sb');
+    pen.ellipse(mul(fr.out, 0.5), A, B, 0.055, 'sb');
+    tag(pen, fr, 'UI');
   }
   // UL：出口がL字に曲がる（面の向きと反対側へ）
   function drawCockUL(pen, fr) {
     connectorBody(pen, fr);
     const dn = V.neg(fr.n);
-    pen.frustum(mul(fr.out, 0.16), mul(fr.out, 0.1), 0.1, 0.1, 'sf');
-    pen.frustum(mul(fr.out, 0.24), mul(dn, 0.3), 0.1, 0.1, 'sf');
+    pen.frustum(mul(fr.out, 0.16), mul(fr.out, 0.14), 0.1, 0.1, 'sf');
+    pen.frustum(mul(fr.out, 0.3), mul(dn, 0.42), 0.1, 0.1, 'sf');
     const [A, B] = GI.perpAxes(dn);
-    pen.ellipse(V.add(mul(fr.out, 0.24), mul(dn, 0.3)), A, B, 0.05, 'sb');
+    pen.ellipse(V.add(mul(fr.out, 0.3), mul(dn, 0.42)), A, B, 0.055, 'sb');
+    tag(pen, fr, 'UL');
   }
-  const lineOutlet = (fr) => ({ p: mul(fr.out, 0.48), dir: fr.out });
-  const ulOutlet = (fr) => ({ p: V.add(mul(fr.out, 0.24), mul(fr.n, -0.32)), dir: V.neg(fr.n) });
+  const lineOutlet = (fr) => ({ p: mul(fr.out, 0.52), dir: fr.out });
+  const uiOutlet = (fr) => ({ p: mul(fr.out, 0.52), dir: fr.out });
+  const ulOutlet = (fr) => ({ p: V.add(mul(fr.out, 0.3), mul(fr.n, -0.44)), dir: V.neg(fr.n) });
 
   /* ---------- BOXコック（線の端に付くもの） ---------- */
   const WB = { w: 0.55, dp: 0.14, h: 0.55 };
@@ -243,7 +250,7 @@
     regulator: { label: '調整器', group: 'pipe', place: 'line', rots: 2, draw: drawRegulator },
     gascock: { label: 'ネジガス栓', group: 'cock', place: 'line', rots: 4, cock: true, outlet: lineOutlet, draw: drawScrewCock },
     flexcock: { label: 'フレキガス栓', group: 'cock', place: 'line', rots: 4, cock: true, outlet: lineOutlet, draw: drawFlexCock },
-    cockui: { label: '機器接続ガス栓（UI）', short: '機器接続UI', group: 'cock', place: 'line', rots: 4, cock: true, outlet: lineOutlet, draw: drawCockUI },
+    cockui: { label: '機器接続ガス栓（UI）', short: '機器接続UI', group: 'cock', place: 'line', rots: 4, cock: true, outlet: uiOutlet, draw: drawCockUI },
     cockul: { label: '機器接続ガス栓（UL）', short: '機器接続UL', group: 'cock', place: 'line', rots: 4, cock: true, outlet: ulOutlet, draw: drawCockUL },
     wallbox: { label: '壁BOXコック', group: 'cock', place: 'end', rots: 2, cock: true, draw: drawWallBox,
       outlet: (fr) => ({ p: V.add(wallBox(fr).F(0, WB.h * 0.42), mul(fr.f, 0.28)), dir: fr.f }) },

@@ -31,14 +31,14 @@
   {
     const figs = [];
     for (const [mat, name] of M.MATS) {
-      for (const kind of ['supply', 'consume']) {
+      for (const kind of mat === 'mflex' ? ['consume'] : ['supply', 'consume']) {
         const d = mk();
         L(d, [0, 0], [3, 0], mat, kind);
         L(d, [3, 0], [3, 2], mat, kind);
-        figs.push(figure(d, `${name}／${kind === 'supply' ? '供給（実線）' : '消費（破線）'}`, true));
+        figs.push(figure(d, `${name}／${kind === 'supply' ? '供給（実線）' : mat === 'mflex' ? '消費' : '消費（破線）'}`, true));
       }
     }
-    section('線の種類', '鋼管＝直線、金属フレキ＝ゆるい波線＋太い斜線、フレキ管＝波線。供給・消費の色と実線・破線は、どの種類でも同じです。', figs);
+    section('線の種類', '鋼管＝直線、金属フレキ＝2本線の間に斜線（消費配管だけなので、2本線は実線・青）、フレキ管＝波線。', figs);
   }
 
   // 線に付く記号

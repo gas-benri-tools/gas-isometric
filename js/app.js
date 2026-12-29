@@ -255,7 +255,8 @@
         <button data-act="othersize" class="${isOther ? 'on' : ''}">その他</button></div>
       ${isOther ? `<div class="row" style="margin-top:8px"><input id="inSize" inputmode="numeric" placeholder="例：40A" value="${esc(l.size && !M.STD_SIZES.includes(l.size) ? l.size : '')}"><button data-act="setsize" class="primary">決定</button></div>` : ''}
       <div class="lab">管の種類</div>
-      <div class="seg">${M.MATS.map(([k, n]) => `<button data-mat="${k}" class="${(l.mat || 'steel') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div class="seg">${M.MATS.filter(([k]) => k !== 'mflex' || C.kinds.final.get(l.id) !== 'supply' || l.mat === 'mflex').map(([k, n]) => `<button data-mat="${k}" class="${(l.mat || 'steel') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      ${C.kinds.final.get(l.id) === 'supply' && l.mat === 'mflex' ? '<p class="warn">供給配管に金属フレキは使いません。管の種類を変えてください。</p>' : ''}
       <div class="lab">長さ（m・小数第2位まで）</div>
       <div class="row"><input id="inLen" inputmode="decimal" placeholder="例：2.5" value="${l.len != null ? M.fmtLen(l.len) : ''}"><span>m</span><button data-act="setlen" class="primary">決定</button></div>
       <div class="lab">配管の種類</div>

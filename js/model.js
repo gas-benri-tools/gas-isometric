@@ -11,7 +11,7 @@
   const M = GI.Model = {};
 
   M.STD_SIZES = ['15A', '20A', '25A', '32A'];
-  /** 管の種類：鋼管（直線）・金属フレキ（ゆるい波線＋太い斜線）・フレキ管（波線） */
+  /** 管の種類：鋼管（直線）・金属フレキ（2本線の間に斜線、消費配管だけ）・フレキ管（波線） */
   M.MATS = [['steel', '鋼管'], ['mflex', '金属フレキ'], ['flex', 'フレキ管']];
   M.matName = (m) => (M.MATS.find((x) => x[0] === m) || M.MATS[0])[1];
   M.empty = () => ({ v: 1, seq: 1, lines: [], syms: [], texts: [] });
@@ -337,12 +337,13 @@
   /* ---------- 集計 ---------- */
   M.summary = (doc, g, kinds) => {
     const mk = () => ({ by: new Map(), total: 0 });
-    const res = { supply: mk(), consume: mk(), unknown: 0, noSize: 0, noLen: 0, apps: { heater: 0, stove: 0, fanheater: 0 }, warnApps: 0, badSyms: 0 };
+    const res = { supply: mk(), consume: mk(), unknown: 0, noSize: 0, noLen: 0, supplyMflex: 0, apps: { heater: 0, stove: 0, fanheater: 0 }, warnApps: 0, badSyms: 0 };
     for (const l of doc.lines) {
       const k = kinds.final.get(l.id);
       if (k === 'unknown') res.unknown++;
       if (!l.size) res.noSize++;
       if (l.len == null) res.noLen++;
+      if (k === 'supply' && l.mat === 'mflex') res.supplyMflex++;
       if (k === 'unknown' || !l.size || l.len == null) continue;
       const t = res[k];
       const rk = l.size + (l.mat && l.mat !== 'steel' ? ' ' + M.matName(l.mat) : '');
